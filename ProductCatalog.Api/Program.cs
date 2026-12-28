@@ -14,6 +14,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
     app.UseDeveloperExceptionPage();
+    app.UseHttpsRedirection();
 }
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));

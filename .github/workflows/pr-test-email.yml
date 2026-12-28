@@ -1,0 +1,73 @@
+name: PR Test Email
+
+on:
+  workflow_run:
+    workflows: [PR Quality]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  email:
+    if: ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.pull_requests[0].number != null }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Email PR test result
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          PR_URL: https://github.com/${{ github.repository }}/pull/${{ github.event.workflow_run.pull_requests[0].number }}
+          RESULT: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          python - <<'PY'
+          import os
+          import smtplib
+          import ssl
+          from email.message import EmailMessage
+
+          required = (
+              "SMTP_HOST",
+              "SMTP_PORT",
+              "SMTP_USERNAME",
+              "SMTP_PASSWORD",
+              "SMTP_FROM",
+              "PR_NUMBER",
+              "PR_URL",
+              "RESULT",
+              "RUN_URL",
+          )
+          missing = [name for name in required if not os.environ.get(name)]
+          if missing:
+              raise RuntimeError("Missing required environment values: " + ", ".join(missing))
+
+          port = int(os.environ["SMTP_PORT"])
+          message = EmailMessage()
+          message["From"] = os.environ["SMTP_FROM"]
+          message["To"] = "jose_sunil@hotmail.com"
+          message["Subject"] = f"PR #{os.environ['PR_NUMBER']} tests {os.environ['RESULT'].upper()}"
+          message.set_content(
+              f"The PR test workflow completed with result: {os.environ['RESULT']}.\n\n"
+              f"Pull request: {os.environ['PR_URL']}\n"
+              f"Workflow run: {os.environ['RUN_URL']}\n"
+          )
+
+          context = ssl.create_default_context()
+          if port == 465:
+              with smtplib.SMTP_SSL(
+                  os.environ["SMTP_HOST"], port, context=context, timeout=30
+              ) as smtp:
+                  smtp.login(os.environ["SMTP_USERNAME"], os.environ["SMTP_PASSWORD"])
+                  smtp.send_message(message)
+          else:
+              with smtplib.SMTP(os.environ["SMTP_HOST"], port, timeout=30) as smtp:
+                  smtp.ehlo()
+                  smtp.starttls(context=context)
+                  smtp.ehlo()
+                  smtp.login(os.environ["SMTP_USERNAME"], os.environ["SMTP_PASSWORD"])
+                  smtp.send_message(message)
+          PY

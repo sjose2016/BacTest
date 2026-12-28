@@ -9,8 +9,11 @@ var products = new ConcurrentDictionary<Guid, Product>();
 
 if (app.Environment.IsDevelopment())
 {
+   //comment section
+   // Add values to test 
     app.UseSwagger();
     app.UseSwaggerUI();
+    app.UseDeveloperExceptionPage();
 }
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
